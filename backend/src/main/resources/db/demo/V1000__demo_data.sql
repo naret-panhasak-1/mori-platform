@@ -1,0 +1,51 @@
+-- Demo catalog for local development. Not loaded in production (see FLYWAY_LOCATIONS).
+
+INSERT INTO categories (id, name, sort_order) VALUES
+ ('c0000000-0000-0000-0000-000000000001', 'Milk Tea', 1),
+ ('c0000000-0000-0000-0000-000000000002', 'Fruit Tea', 2),
+ ('c0000000-0000-0000-0000-000000000003', 'Coffee', 3),
+ ('c0000000-0000-0000-0000-000000000004', 'Matcha', 4);
+
+INSERT INTO option_groups (id, name, type, min_select, max_select) VALUES
+ ('b0000000-0000-0000-0000-000000000001', 'Size', 'SIZE', 1, 1),
+ ('b0000000-0000-0000-0000-000000000002', 'Sugar', 'SUGAR', 1, 1),
+ ('b0000000-0000-0000-0000-000000000003', 'Ice', 'ICE', 1, 1),
+ ('b0000000-0000-0000-0000-000000000004', 'Toppings', 'TOPPING', 0, 3);
+
+INSERT INTO options (id, group_id, name, price_delta, sort_order) VALUES
+ ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Regular', 0.00, 1),
+ ('d0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Large', 0.75, 2),
+ ('d0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000002', '0%', 0.00, 1),
+ ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000002', '25%', 0.00, 2),
+ ('d0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000002', '50%', 0.00, 3),
+ ('d0000000-0000-0000-0000-000000000006', 'b0000000-0000-0000-0000-000000000002', '75%', 0.00, 4),
+ ('d0000000-0000-0000-0000-000000000007', 'b0000000-0000-0000-0000-000000000002', '100%', 0.00, 5),
+ ('d0000000-0000-0000-0000-000000000008', 'b0000000-0000-0000-0000-000000000003', 'No Ice', 0.00, 1),
+ ('d0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000003', 'Less Ice', 0.00, 2),
+ ('d0000000-0000-0000-0000-000000000010', 'b0000000-0000-0000-0000-000000000003', 'Normal Ice', 0.00, 3),
+ ('d0000000-0000-0000-0000-000000000011', 'b0000000-0000-0000-0000-000000000004', 'Pearl', 0.50, 1),
+ ('d0000000-0000-0000-0000-000000000012', 'b0000000-0000-0000-0000-000000000004', 'Jelly', 0.50, 2),
+ ('d0000000-0000-0000-0000-000000000013', 'b0000000-0000-0000-0000-000000000004', 'Pudding', 0.75, 3);
+
+INSERT INTO products (id, category_id, name, description, base_price, featured, sort_order) VALUES
+ ('e0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'Brown Sugar Milk Tea', 'Roasted black tea with fresh milk and slow-cooked brown sugar.', 3.50, TRUE, 1),
+ ('e0000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000001', 'Classic Milk Tea', 'Our signature blend with creamy milk.', 3.00, FALSE, 2),
+ ('e0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000001', 'Taro Milk Tea', 'Smooth taro paste blended with milk tea.', 3.50, FALSE, 3),
+ ('e0000000-0000-0000-0000-000000000004', 'c0000000-0000-0000-0000-000000000002', 'Mango Fruit Tea', 'Green tea with fresh mango.', 3.75, TRUE, 1),
+ ('e0000000-0000-0000-0000-000000000005', 'c0000000-0000-0000-0000-000000000002', 'Passion Fruit Tea', 'Bright and tangy passion fruit over jasmine tea.', 3.75, FALSE, 2),
+ ('e0000000-0000-0000-0000-000000000006', 'c0000000-0000-0000-0000-000000000003', 'Iced Latte', 'Espresso with cold milk.', 3.25, FALSE, 1),
+ ('e0000000-0000-0000-0000-000000000007', 'c0000000-0000-0000-0000-000000000003', 'Americano', 'Double espresso with water.', 2.75, FALSE, 2),
+ ('e0000000-0000-0000-0000-000000000008', 'c0000000-0000-0000-0000-000000000004', 'Matcha Latte', 'Ceremonial-grade matcha with milk.', 4.00, TRUE, 1);
+
+INSERT INTO product_option_groups (product_id, group_id)
+SELECT p.id, g.id FROM products p CROSS JOIN option_groups g;
+
+INSERT INTO outlets (id, name, address, city, district, latitude, longitude, phone, opening_hours, prep_minutes) VALUES
+ ('f0000000-0000-0000-0000-000000000001', 'MORI BKK1', 'Street 278, Boeng Keng Kang 1', 'Phnom Penh', 'Chamkar Mon', 11.556400, 104.928200, '+85512000001', '{"daily":"08:00-21:00"}'::jsonb, 10),
+ ('f0000000-0000-0000-0000-000000000002', 'MORI Riverside', 'Sisowath Quay', 'Phnom Penh', 'Daun Penh', 11.562500, 104.931400, '+85512000002', '{"daily":"09:00-22:00"}'::jsonb, 12);
+
+INSERT INTO outlet_tables (outlet_id, label, qr_token) VALUES
+ ('f0000000-0000-0000-0000-000000000001', 'T1', 'demo-bkk1-t1'),
+ ('f0000000-0000-0000-0000-000000000001', 'T2', 'demo-bkk1-t2'),
+ ('f0000000-0000-0000-0000-000000000001', 'T3', 'demo-bkk1-t3'),
+ ('f0000000-0000-0000-0000-000000000002', 'T1', 'demo-riverside-t1');

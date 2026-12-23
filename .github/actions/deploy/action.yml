@@ -1,0 +1,78 @@
+name: Deploy over SSH
+description: Copies the compose files to the server and starts the stack with the given images.
+
+inputs:
+  host:
+    required: true
+  user:
+    required: true
+  ssh_key:
+    required: true
+  directory:
+    description: Folder on the server that holds the env files (for example /opt/mori)
+    required: true
+  project:
+    description: Docker Compose project name (mori-staging or mori-prod)
+    required: true
+  env_file:
+    description: Env file inside the directory (.env.staging or .env.production)
+    required: true
+  backend_image:
+    required: true
+  admin_image:
+    required: true
+  registry_user:
+    required: true
+  registry_token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare SSH
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.ssh_key }}
+        HOST: ${{ inputs.host }}
+      run: |
+        install -m 700 -d ~/.ssh
+        printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+        chmod 600 ~/.ssh/deploy_key
+        ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+    - name: Copy deployment files
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+        DEPLOY_USER: ${{ inputs.user }}
+        DIRECTORY: ${{ inputs.directory }}
+      run: |
+        tar -czf deploy.tgz docker-compose.prod.yml deploy
+        scp -i ~/.ssh/deploy_key deploy.tgz "$DEPLOY_USER@$HOST:$DIRECTORY/deploy.tgz"
+
+    - name: Start the new version
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+        DEPLOY_USER: ${{ inputs.user }}
+        DIRECTORY: ${{ inputs.directory }}
+        PROJECT: ${{ inputs.project }}
+        ENV_FILE: ${{ inputs.env_file }}
+        BACKEND_IMAGE: ${{ inputs.backend_image }}
+        ADMIN_IMAGE: ${{ inputs.admin_image }}
+        REGISTRY_USER: ${{ inputs.registry_user }}
+        REGISTRY_TOKEN: ${{ inputs.registry_token }}
+      run: |
+        # Let the server pull the private images (the token only lives for this workflow run).
+        printf '%s' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$HOST" \
+          "docker login ghcr.io -u '$REGISTRY_USER' --password-stdin"
+        ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$HOST" \
+          "DIRECTORY='$DIRECTORY' PROJECT='$PROJECT' ENV_FILE='$ENV_FILE' BACKEND_IMAGE='$BACKEND_IMAGE' ADMIN_IMAGE='$ADMIN_IMAGE' REGISTRY_USER='$REGISTRY_USER' bash -s" <<'REMOTE'
+        set -euo pipefail
+        cd "$DIRECTORY"
+        tar -xzf deploy.tgz && rm deploy.tgz
+        export BACKEND_IMAGE ADMIN_IMAGE
+        docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f docker-compose.prod.yml pull backend admin
+        docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f docker-compose.prod.yml up -d --remove-orphans
+        docker image prune -f
+        REMOTE

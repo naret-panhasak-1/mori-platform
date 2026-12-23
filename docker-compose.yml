@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mori-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mori}
+      POSTGRES_USER: ${POSTGRES_USER:-mori}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - mori_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mori} -d ${POSTGRES_DB:-mori}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: mori-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - mori_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Local image storage (S3 compatible), OPTIONAL: it only powers the admin's Upload button (pasted image URLs always
+  # work). Start it with `docker compose --profile media up --build` and set MEDIA_ENABLED=true in .env.
+  # Production uses your real S3 / Cloudflare R2 bucket instead; see .env.production.example.
+  minio:
+    profiles: ["media"]
+    image: minio/minio:latest
+    container_name: mori-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MEDIA_S3_ACCESS_KEY:-moriminio}
+      MINIO_ROOT_PASSWORD: ${MEDIA_S3_SECRET_KEY:-moriminio-secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - mori_miniodata:/data
+
+  # Creates the bucket once and makes its images publicly readable, then exits.
+  minio-init:
+    profiles: ["media"]
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    restart: "no"
+    environment:
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-moriminio}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-moriminio-secret}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-mori-media}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MEDIA_S3_ACCESS_KEY $$MEDIA_S3_SECRET_KEY; do sleep 1; done;
+      mc mb --ignore-existing local/$$MEDIA_S3_BUCKET;
+      mc anonymous set download local/$$MEDIA_S3_BUCKET;
+      "
+
+  backend:
+    build: ./backend
+    container_name: mori-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mori}
+      DB_USER: ${POSTGRES_USER:-mori}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      OTP_DEV_MODE: ${OTP_DEV_MODE:-false}
+      OTP_DEV_CODE: ${OTP_DEV_CODE:-123456}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-MORI Super Admin}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+      PAYMENT_MOCK_ENABLED: ${PAYMENT_MOCK_ENABLED:-false}
+      BAKONG_BASE_URL: ${BAKONG_BASE_URL:-https://api-bakong.nbc.gov.kh}
+      BAKONG_API_TOKEN: ${BAKONG_API_TOKEN:-}
+      BAKONG_ACCOUNT_ID: ${BAKONG_ACCOUNT_ID:-}
+      BAKONG_ACCOUNT_TYPE: ${BAKONG_ACCOUNT_TYPE:-MERCHANT}
+      BAKONG_MERCHANT_ID: ${BAKONG_MERCHANT_ID:-}
+      BAKONG_ACQUIRING_BANK: ${BAKONG_ACQUIRING_BANK:-}
+      BAKONG_MERCHANT_NAME: ${BAKONG_MERCHANT_NAME:-MORI}
+      BAKONG_MERCHANT_CITY: ${BAKONG_MERCHANT_CITY:-Phnom Penh}
+      BAKONG_QR_TTL_MINUTES: ${BAKONG_QR_TTL_MINUTES:-10}
+      BAKONG_POLL_INTERVAL_MS: ${BAKONG_POLL_INTERVAL_MS:-5000}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      FCM_ENABLED: ${FCM_ENABLED:-false}
+      FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}
+      FCM_CREDENTIALS_BASE64: ${FCM_CREDENTIALS_BASE64:-}
+      MEDIA_ENABLED: ${MEDIA_ENABLED:-true}
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-http://minio:9000}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-mori-media}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:-moriminio}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:-moriminio-secret}
+      MEDIA_S3_PATH_STYLE: ${MEDIA_S3_PATH_STYLE:-true}
+      MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-http://localhost:9000/mori-media}
+      SPRING_FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/demo}
+    ports:
+      - "8080:8080"
+
+  admin:
+    build: ./admin
+    container_name: mori-admin
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  mori_pgdata:
+  mori_redisdata:
+  mori_miniodata:

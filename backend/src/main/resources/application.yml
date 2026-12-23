@@ -1,0 +1,123 @@
+spring:
+  application:
+    name: mori-backend
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/mori}
+    username: ${DB_USER:mori}
+    password: ${DB_PASSWORD:mori}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: 8080
+  forward-headers-strategy: framework
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+sentry:
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:production}
+  send-default-pii: false
+  traces-sample-rate: 0.0
+
+management:
+  metrics:
+    tags:
+      application: mori-backend
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+mori:
+  metrics:
+    # true only where the backend port is NOT reachable from the internet (the production stack), so Prometheus
+    # can scrape /actuator/prometheus without a login. The edge nginx never forwards /actuator.
+    open-scrape: ${METRICS_OPEN_SCRAPE:false}
+  jwt:
+    secret: ${JWT_SECRET}
+    access-ttl-seconds: 900
+    refresh-ttl-seconds: 2592000
+  otp:
+    length: 6
+    ttl-seconds: 300
+    max-attempts: 5
+    max-requests-per-hour: 5
+    dev-mode: ${OTP_DEV_MODE:false}
+    dev-code: ${OTP_DEV_CODE:123456}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  payment:
+    provider: ${PAYMENT_PROVIDER:mock}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET}
+    mock-enabled: ${PAYMENT_MOCK_ENABLED:false}
+    # Used only when provider=bakong (Bakong KHQR). See docs in deploy/README.md.
+    bakong:
+      base-url: ${BAKONG_BASE_URL:https://api-bakong.nbc.gov.kh}
+      api-token: ${BAKONG_API_TOKEN:}
+      account-id: ${BAKONG_ACCOUNT_ID:}
+      account-type: ${BAKONG_ACCOUNT_TYPE:MERCHANT}
+      merchant-id: ${BAKONG_MERCHANT_ID:}
+      acquiring-bank: ${BAKONG_ACQUIRING_BANK:}
+      merchant-name: ${BAKONG_MERCHANT_NAME:MORI}
+      merchant-city: ${BAKONG_MERCHANT_CITY:Phnom Penh}
+      qr-ttl-minutes: ${BAKONG_QR_TTL_MINUTES:10}
+      poll-interval-ms: ${BAKONG_POLL_INTERVAL_MS:5000}
+  push:
+    fcm:
+      enabled: ${FCM_ENABLED:false}
+      credentials-file: ${FCM_CREDENTIALS_FILE:}
+      credentials-base64: ${FCM_CREDENTIALS_BASE64:}
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    full-name: ${BOOTSTRAP_ADMIN_NAME:MORI Super Admin}
+  media:
+    # Product / banner / promotion images in S3-compatible storage. Off until MEDIA_ENABLED=true.
+    enabled: ${MEDIA_ENABLED:false}
+    endpoint: ${MEDIA_S3_ENDPOINT:}
+    region: ${MEDIA_S3_REGION:auto}
+    bucket: ${MEDIA_S3_BUCKET:}
+    access-key: ${MEDIA_S3_ACCESS_KEY:}
+    secret-key: ${MEDIA_S3_SECRET_KEY:}
+    public-base-url: ${MEDIA_PUBLIC_BASE_URL:}
+    path-style: ${MEDIA_S3_PATH_STYLE:true}
+    max-bytes: 4194304
